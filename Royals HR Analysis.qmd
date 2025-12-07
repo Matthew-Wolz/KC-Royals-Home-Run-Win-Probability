@@ -1,0 +1,163 @@
+---
+title: "Royals HFA Analysis"
+author: "Matthew Wolz"
+format: pdf
+editor: visual
+---
+
+```{r libraries, output = FALSE, echo = FALSE, message = FALSE, warning = FALSE}
+library(tidyverse)
+library(kableExtra)
+library(scales)
+```
+
+```{r data, output = FALSE, message = FALSE, warning = FALSE}
+royals <- read_csv("royals_hr.csv")
+```
+
+# Descriptive Statistics: Win Rate by Home Run Presence
+
+```{r}
+royals_desc <- royals %>%
+  group_by(HR_flag) %>%
+  summarise(
+    Games       = n(),
+    Wins        = sum(win),
+    Win_Rate    = mean(win),
+    SD          = sd(win),
+    .groups = "drop"
+  )
+```
+
+```{r}
+royals_desc %>%
+  mutate(Win_Rate = percent(Win_Rate, accuracy = 0.1)) %>%
+  kable(
+    caption = "Royals Win Summary by Home Run Status",
+    col.names = c("Home Run Status", "Total Games", "Wins", "Win Rate", "Std. Dev."),
+    digits = 2
+  )
+```
+
+
+# Hypothesis Test: Do Home Runs Increase Win Probability?
+
+```{r}
+royals <- royals %>%
+  mutate(HR_flag = fct_relevel(HR_flag, "NoHR", "HR"))
+
+tab <- table(royals$HR_flag, royals$win_flag)
+
+prop.test(tab, alternative = "two.sided", correct = FALSE)
+```
+
+```{r}
+library(dplyr)
+library(knitr)
+library(scales)
+
+# Get raw counts for each group
+royals <- royals %>%
+  mutate(HR_flag = fct_relevel(HR_flag, "NoHR", "HR"))
+
+tab <- table(royals$HR_flag, royals$win_flag)
+
+# Run 2-sample proportion test
+ptest <- prop.test(tab, correct = FALSE)
+
+# Extract win rates
+prop1 <- ptest$estimate[1]   # No HR
+prop2 <- ptest$estimate[2]   # HR
+
+# Extract CI for the difference
+ci_low  <- ptest$conf.int[1]
+ci_high <- ptest$conf.int[2]
+
+# Build the table
+ci_table <- tibble(
+  Metric = c("Est. Win Rate (No HR)", 
+             "Est. Win Rate (HR)", 
+             "Difference (HR − No HR)", 
+             "95% CI for Difference"),
+  Value = c(
+    percent(prop1, accuracy = 0.1),
+    percent(prop2, accuracy = 0.1),
+    percent(prop1 - prop2, accuracy = 0.1),
+    paste0("[", round(ci_low, 4), ", ", round(ci_high, 4), "]")
+  )
+)
+
+# Display table
+ci_table %>%
+  kable(
+    caption = "Two-Sample Proportion Test Summary",
+    col.names = c("Metric", "Value")
+  )
+
+```
+
+# ------------------
+
+```{r}
+royals %>%
+  count(HR_flag, win_flag) %>%
+  group_by(HR_flag) %>%
+  mutate(prop = n / sum(n)) %>%
+  ggplot(aes(x = HR_flag, y = prop, fill = win_flag)) +
+  geom_col() +
+  scale_y_continuous(labels = scales::percent_format()) +
+  scale_fill_manual(
+    values = c("Win" = "royalblue",  # professional blue
+               "Loss" = "black") # neutral gray
+  ) +
+  labs(
+    title = "Proportion of Wins and Losses by Home Run Status",
+    x = "Home Run Status",
+    y = "Percentage of Games",
+    fill = "Game Result"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "right"
+  )
+```
+```{r}
+royals_season <- royals %>%
+  group_by(year) %>%
+  summarise(
+    Home_Runs = sum(b_hr),
+    Wins      = sum(win),
+    .groups = "drop"
+  ) %>%
+  arrange(year)
+```
+
+
+
+```{r}
+royals_season %>%
+  ggplot(aes(x = Home_Runs, y = Wins)) +
+  geom_point(size = 3, color = "royalblue") +
+  labs(
+    title = "Royals Home Runs and Wins by Season (2016–2025)",
+    x = "Total Team Home Runs",
+    y = "Total Wins"
+  ) +
+  scale_x_continuous(limits = c(0, 200)) +
+  scale_y_continuous(limits = c(0, 90)) +
+  theme_minimal() +
+  theme(
+    plot.title       = element_text(face = "bold", hjust = 0.5, size = 14),
+    panel.grid.minor = element_blank()
+  )
+```
+```{r}
+# Calculate Pearson correlation
+cor_coef <- cor(royals_season$Home_Runs, royals_season$Wins)
+
+# Print it nicely
+cat("Correlation between Home Runs and Wins:", round(cor_coef, 3), "\n")
+
+```
+
